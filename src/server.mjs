@@ -39,6 +39,7 @@ import {
   extractZipAllToSibling,
   copyPathsToOsClipboard,
   convertFilesToMarkdown,
+  registerAiClients,
   getActiveTab,
   normalizeTargetPath
 } from './engine.mjs';
@@ -414,6 +415,11 @@ const server = http.createServer(async (req, res) => {
       if (result.convertedCount > 0) {
         broadcast('fs_change', { operation: 'convert_md', count: result.convertedCount });
       }
+      return sendJson(res, 200, result);
+    }
+
+    if (req.method === 'POST' && pathname === '/api/ai/connect-clients') {
+      const result = registerAiClients();
       return sendJson(res, 200, result);
     }
 

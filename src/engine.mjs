@@ -28,7 +28,9 @@ import {
 } from './qdir-config.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-export const DATA_DIR = path.resolve(__dirname, '..', 'data');
+export const DATA_DIR = process.env.QDIR_DATA_DIR
+  ? path.resolve(process.env.QDIR_DATA_DIR)
+  : path.resolve(__dirname, '..', 'data');
 export const STATE_FILE = path.join(DATA_DIR, 'state.json');
 
 export const LAYOUTS = ['quad', 'dual-h', 'dual-v', 'triple-left', 'triple-top', 'single'];
@@ -798,6 +800,94 @@ export async function convertFilesToMarkdown(paths = [], { overwrite = false } =
   }
 
   return { convertedCount: results.length, results, errors };
+}
+
+export function registerAiClients() {
+  const mcpScript = path.join(__dirname, 'mcp-server.mjs');
+  const isPackaged = process.env.QDIR_IS_PACKAGED === '1' && process.env.QDIR_EXEC_PATH;
+  const command = isPackaged ? process.env.QDIR_EXEC_PATH : process.execPath;
+  const mcpEnv = isPackaged
+    ? { ELECTRON_RUN_AS_NODE: '1', QDIR_DATA_DIR: DATA_DIR }
+    : (process.env.QDIR_DATA_DIR ? { QDIR_DATA_DIR: DATA_DIR } : undefined);
+
+  const entry = mcpEnv
+    ? { command, args: [mcpScript], env: mcpEnv }
+    : { command, args: [mcpScript] };
+
+  const home = os.homedir();
+  const appData = process.env.APPDATA || path.join(home, 'AppData', 'Roaming');
+  const localAppData = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
+  const registered = [];
+  const skipped = [];
+
+  function registerJson(jsonPath, label, requireExistingFile = false) {
+    const dir = path.dirname(jsonPath);
+    if (!fs.existsSync(dir)) {
+      skipped.push({ client: label, reason: '미설치' });
+      return;
+    }
+    if (requireExistingFile && !fs.existsSync(jsonPath)) {
+      skipped.push({ client: label, reason: '미설치' });
+      return;
+    }
+    try {
+      let obj = {};
+      if (fs.existsSync(jsonPath)) {
+        const raw = fs.readFileSync(jsonPath, 'utf8').trim();
+        if (raw) obj = JSON.parse(raw);
+      }
+      obj.mcpServers = obj.mcpServers || {};
+      obj.mcpServers['qdir-ai'] = entry;
+      fs.writeFileSync(jsonPath, JSON.stringify(obj, null, 2), 'utf8');
+      registered.push({ client: label, path: jsonPath });
+    } catch (err) {
+      skipped.push({ client: label, reason: err.message });
+    }
+  }
+
+  registerJson(path.join(home, '.gemini', 'config', 'mcp_config.json'), 'Antigravity');
+  registerJson(path.join(home, '.claude.json'), 'Claude Code', true);
+  registerJson(path.join(appData, 'Claude', 'claude_desktop_config.json'), 'Claude Desktop');
+
+  // Claude Desktop MSIX
+  try {
+    const pkgDir = path.join(localAppData, 'Packages');
+    if (fs.existsSync(pkgDir)) {
+      const claudePkg = fs.readdirSync(pkgDir).find((d) => d.startsWith('Claude_'));
+      if (claudePkg) {
+        const msixCfg = path.join(pkgDir, claudePkg, 'LocalCache', 'Roaming', 'Claude', 'claude_desktop_config.json');
+        fs.mkdirSync(path.dirname(msixCfg), { recursive: true });
+        registerJson(msixCfg, 'Claude Desktop (MSIX)');
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  // Codex config.toml
+  const codexToml = path.join(home, '.codex', 'config.toml');
+  if (fs.existsSync(codexToml)) {
+    try {
+      let toml = fs.readFileSync(codexToml, 'utf8');
+      const envBlock = mcpEnv
+        ? `\n[mcp_servers.qdir_ai.env]\nELECTRON_RUN_AS_NODE = "1"\nQDIR_DATA_DIR = '${DATA_DIR}'\n`
+        : '';
+      const newSection = `\n[mcp_servers.qdir_ai]\ncommand = '${command}'\nargs = ['${mcpScript}']${envBlock}`;
+      if (/\[mcp_servers\.qdir_ai\]/.test(toml)) {
+        toml = toml.replace(/\[mcp_servers\.qdir_ai\][\s\S]*?(?=\n\[(?!mcp_servers\.qdir_ai\.)|$)/, newSection.trim());
+      } else {
+        toml = toml.trimEnd() + '\n' + newSection;
+      }
+      fs.writeFileSync(codexToml, toml, 'utf8');
+      registered.push({ client: 'Codex', path: codexToml });
+    } catch (err) {
+      skipped.push({ client: 'Codex', reason: err.message });
+    }
+  } else {
+    skipped.push({ client: 'Codex', reason: '미설치' });
+  }
+
+  return { registered, skipped, command, mcpScript };
 }
 
 export async function exportListing(targetPath, format = 'csv') {

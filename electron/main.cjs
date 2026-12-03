@@ -1,9 +1,13 @@
 const { app, BrowserWindow, ipcMain, nativeImage, shell } = require('electron');
 const path = require('node:path');
+const fs = require('node:fs');
 const http = require('node:http');
 const { spawn } = require('node:child_process');
 
 const APP_DIR = path.resolve(__dirname, '..');
+const UNPACKED_DIR = APP_DIR.includes('app.asar')
+  ? APP_DIR.replace('app.asar', 'app.asar.unpacked')
+  : APP_DIR;
 const PORT = Number(process.env.QDIR_AI_PORT || 4747);
 const URL = `http://127.0.0.1:${PORT}`;
 
@@ -24,26 +28,39 @@ function checkServer() {
 
 async function ensureServerRunning() {
   if (await checkServer()) return;
-  const nodeBin = process.platform === 'win32' ? 'C:\\Program Files\\nodejs\\node.exe' : 'node';
-  const serverScript = path.join(APP_DIR, 'src', 'server.mjs');
-  serverProc = spawn(nodeBin, [serverScript], {
-    cwd: APP_DIR,
+  const serverScript = path.join(UNPACKED_DIR, 'src', 'server.mjs');
+  const dataDir = app.isPackaged ? path.join(app.getPath('userData'), 'data') : path.join(APP_DIR, 'data');
+  fs.mkdirSync(dataDir, { recursive: true });
+
+  // Always use Electron's built-in Node runtime so no external Node.js installation is required!
+  serverProc = spawn(process.execPath, [serverScript], {
+    cwd: UNPACKED_DIR,
     stdio: 'ignore',
-    windowsHide: true
+    windowsHide: true,
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      QDIR_DATA_DIR: dataDir,
+      QDIR_IS_PACKAGED: app.isPackaged ? '1' : '0',
+      QDIR_EXEC_PATH: process.execPath
+    }
   });
-  for (let i = 0; i < 30; i++) {
+
+  for (let i = 0; i < 40; i++) {
     await new Promise((r) => setTimeout(r, 200));
     if (await checkServer()) return;
   }
 }
 
 function createWindow() {
+  const iconFile = path.join(UNPACKED_DIR, 'electron', 'app-icon.ico');
   mainWindow = new BrowserWindow({
     width: 1480,
     height: 920,
     minWidth: 960,
     minHeight: 620,
     title: 'Q-Dir AI — Quad File Explorer',
+    icon: fs.existsSync(iconFile) ? iconFile : undefined,
     autoHideMenuBar: true,
     backgroundColor: '#000000',
     webPreferences: {
@@ -56,7 +73,6 @@ function createWindow() {
 
   mainWindow.loadURL(URL);
 
-  // Open external links in system browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith(URL)) return { action: 'allow' };
     shell.openExternal(url);
@@ -72,7 +88,7 @@ ipcMain.on('ondragstart', (event, filePaths) => {
   if (!Array.isArray(filePaths) || filePaths.length === 0) return;
   const valid = filePaths.filter((p) => typeof p === 'string' && p.length > 0);
   if (!valid.length) return;
-  const iconPath = path.join(__dirname, 'drag-icon.png');
+  const iconPath = path.join(UNPACKED_DIR, 'electron', 'drag-icon.png');
   if (!dragIcon || dragIcon.isEmpty()) {
     dragIcon = nativeImage.createFromPath(iconPath);
   }

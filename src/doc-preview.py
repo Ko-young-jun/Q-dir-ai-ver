@@ -7,12 +7,14 @@ import xml.etree.ElementTree as ET
 
 sys.stdout.reconfigure(encoding="utf-8")
 
-HWP_SCRIPTS = os.environ.get("QDIR_HWP_SCRIPTS") or os.path.join(
+_BUNDLED_HWP = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "vendor", "hwp-scripts"))
+_USER_HWP = os.path.join(
     os.path.expanduser("~"),
     ".gemini", "config", "plugins", "wku-report-toolkit", "skills", "hwp-toolkit", "scripts"
 )
-if os.path.isdir(HWP_SCRIPTS) and HWP_SCRIPTS not in sys.path:
-    sys.path.insert(0, HWP_SCRIPTS)
+for _cand in (os.environ.get("QDIR_HWP_SCRIPTS"), _BUNDLED_HWP, _USER_HWP):
+    if _cand and os.path.isdir(_cand) and _cand not in sys.path:
+        sys.path.insert(0, _cand)
 
 
 def detect_image_mime(raw: bytes) -> str:

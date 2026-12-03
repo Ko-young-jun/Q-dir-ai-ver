@@ -1071,6 +1071,21 @@ document.getElementById('btnSyncQdir').addEventListener('click', async () => {
   }
 });
 
+document.getElementById('btnConnectAi')?.addEventListener('click', async () => {
+  try {
+    const res = await api('/api/ai/connect-clients', { method: 'POST' });
+    if (res.registered?.length) {
+      const names = res.registered.map((r) => `• ${r.client}`).join('\n');
+      alert(`AI 자동 연결 완료!\n\n연결된 앱:\n${names}\n\n사용 중인 AI 앱을 재시작하면 바로 Q-Dir AI를 인식합니다.`);
+      setStatus(`AI 연결 완료: ${res.registered.map((r) => r.client).join(', ')}`);
+    } else {
+      alert('이 PC에서 Antigravity, Codex, Claude 설정 폴더를 찾지 못했습니다.\nAI 앱을 먼저 설치/실행한 뒤 다시 눌러주세요.');
+    }
+  } catch (err) {
+    alert(`AI 연결 오류: ${err.message}`);
+  }
+});
+
 document.getElementById('btnTheme').addEventListener('click', () => {
   const next = appState.theme === 'dark' ? 'light' : 'dark';
   api('/api/layout', { method: 'POST', body: JSON.stringify({ theme: next }) }).catch(() => {});

@@ -1,9 +1,9 @@
 {
   "name": "qdir-ai",
   "version": "1.0.0",
-  "description": "Q-Dir AI - Quad-Directory File Explorer with real-time Web UI, REST/SSE API, and MCP Server for AI agents",
+  "description": "Q-Dir AI - Quad-Directory File Explorer with real-time Web UI, Image/PDF Editor, and MCP Server for AI agents",
   "type": "module",
-  "main": "src/server.mjs",
+  "main": "electron/main.cjs",
   "bin": {
     "qdir-ai": "src/server.mjs",
     "qdir-ai-mcp": "src/mcp-server.mjs"
@@ -11,12 +11,63 @@
   "scripts": {
     "start": "node src/server.mjs",
     "desktop": "electron electron/main.cjs",
-    "mcp": "node src/mcp-server.mjs"
+    "mcp": "node src/mcp-server.mjs",
+    "build:win": "electron-builder --win nsis --x64"
+  },
+  "build": {
+    "appId": "com.qdirai.explorer",
+    "productName": "Q-Dir AI",
+    "asar": false,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "public/**/*",
+      "vendor/**/*",
+      "package.json",
+      "node_modules/@modelcontextprotocol/**/*",
+      "node_modules/**/*",
+      "!node_modules/electron/**/*",
+      "!node_modules/electron-builder/**/*",
+      "!node_modules/app-builder-bin/**/*",
+      "!node_modules/7zip-bin/**/*",
+      "!data/**/*",
+      "!dist/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "electron/app-icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Q-Dir AI",
+      "artifactName": "Q-Dir-AI-Setup-${version}.exe",
+      "installerLanguages": [
+        "ko_KR",
+        "en_US"
+      ],
+      "language": "1042"
+    }
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0"
   },
   "devDependencies": {
-    "electron": "^45.5.0"
+    "electron": "^45.5.0",
+    "electron-builder": "^26.8.1"
   }
 }
